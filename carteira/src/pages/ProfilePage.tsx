@@ -1,14 +1,13 @@
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { DateInput } from "@/components/ui/date-input";
-import { Label } from "@/components/ui/label";
+import { Link } from "react-router-dom";
 import { useToast } from "@/hooks/use-toast";
 import { formatCPF, formatPhone } from "@/lib/formatters";
 import { PhotoCropper } from "../components/PhotoCropper";
 import { PushCard } from "../components/PushCard";
 import { supabase } from "../supabase";
 import { CarteiraData, useAuth } from "../data";
-import { Camera, ImageUp, LogOut, UserRound } from "lucide-react";
+import { Camera, ChevronRight, ImageUp, LogOut, UserRound } from "lucide-react";
 
 export default function ProfilePage({ data, refresh }: { data: CarteiraData; refresh: () => void }) {
   const { member, photo } = data;
@@ -16,8 +15,6 @@ export default function ProfilePage({ data, refresh }: { data: CarteiraData; ref
   const { toast } = useToast();
   const [file, setFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
-  const [crDate, setCrDate] = useState(member.cr_expires_at ?? "");
-  const [savingCr, setSavingCr] = useState(false);
   const camera = useRef<HTMLInputElement>(null);
   const gallery = useRef<HTMLInputElement>(null);
 
@@ -49,18 +46,6 @@ export default function ProfilePage({ data, refresh }: { data: CarteiraData; ref
     } finally {
       setUploading(false);
     }
-  };
-
-  const saveCr = async () => {
-    setSavingCr(true);
-    const { error } = await supabase.from("members").update({ cr_expires_at: crDate || null }).eq("id", member.id);
-    setSavingCr(false);
-    if (error) {
-      toast({ title: "Não foi possível salvar", variant: "destructive" });
-      return;
-    }
-    toast({ title: "Validade do CR atualizada" });
-    refresh();
   };
 
   return (
@@ -95,19 +80,13 @@ export default function ProfilePage({ data, refresh }: { data: CarteiraData; ref
         )}
       </section>
 
-      <section className="rounded-xl border bg-card p-5">
-        <h2 className="mb-1 font-semibold">Validade do CR</h2>
-        <p className="mb-3 text-xs text-muted-foreground">Atualize quando renovar o seu Certificado de Registro.</p>
-        <div className="flex gap-2">
-          <div className="flex-1">
-            <Label htmlFor="cr-date" className="sr-only">Validade do CR</Label>
-            <DateInput id="cr-date" value={crDate} onChange={setCrDate} />
-          </div>
-          <Button onClick={saveCr} disabled={savingCr || crDate === (member.cr_expires_at ?? "")}>
-            {savingCr ? "Salvando..." : "Salvar"}
-          </Button>
+      <Link to="/armas" className="flex items-center justify-between gap-3 rounded-xl border bg-card p-5 hover:bg-accent">
+        <div>
+          <h2 className="font-semibold">CR, CRAF e documentos</h2>
+          <p className="text-xs text-muted-foreground">A validade e o arquivo do CR ficam na aba Armas.</p>
         </div>
-      </section>
+        <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
+      </Link>
 
       <PushCard />
 

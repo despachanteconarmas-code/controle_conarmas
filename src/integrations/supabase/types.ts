@@ -24,6 +24,9 @@ export type Database = {
           email: string | null
           cr_number: string | null
           cr_expires_at: string | null
+          cr_file_path: string | null
+          cr_file_name: string | null
+          cr_file_type: string | null
           membership_expires_at: string
           photo_path: string | null
           auth_user_id: string | null
@@ -43,6 +46,9 @@ export type Database = {
           email?: string | null
           cr_number?: string | null
           cr_expires_at?: string | null
+          cr_file_path?: string | null
+          cr_file_name?: string | null
+          cr_file_type?: string | null
           membership_expires_at: string
           photo_path?: string | null
           auth_user_id?: string | null
@@ -62,6 +68,9 @@ export type Database = {
           email?: string | null
           cr_number?: string | null
           cr_expires_at?: string | null
+          cr_file_path?: string | null
+          cr_file_name?: string | null
+          cr_file_type?: string | null
           membership_expires_at?: string
           photo_path?: string | null
           auth_user_id?: string | null
@@ -155,6 +164,9 @@ export type Database = {
           caliber: string | null
           restriction: string | null
           sigma_expires_at: string | null
+          craf_file_path: string | null
+          craf_file_name: string | null
+          craf_file_type: string | null
           position: number
           created_at: string
           updated_at: string
@@ -171,6 +183,9 @@ export type Database = {
           caliber?: string | null
           restriction?: string | null
           sigma_expires_at?: string | null
+          craf_file_path?: string | null
+          craf_file_name?: string | null
+          craf_file_type?: string | null
           position?: number
           created_at?: string
           updated_at?: string
@@ -187,7 +202,55 @@ export type Database = {
           caliber?: string | null
           restriction?: string | null
           sigma_expires_at?: string | null
+          craf_file_path?: string | null
+          craf_file_name?: string | null
+          craf_file_type?: string | null
           position?: number
+          created_at?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      member_documents: {
+        Row: {
+          id: string
+          member_id: string
+          kind: string
+          number: string | null
+          issued_at: string | null
+          expires_at: string
+          file_path: string | null
+          file_name: string | null
+          file_type: string | null
+          created_at: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          id?: string
+          member_id: string
+          kind: string
+          number?: string | null
+          issued_at?: string | null
+          expires_at?: string
+          file_path?: string | null
+          file_name?: string | null
+          file_type?: string | null
+          created_at?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          id?: string
+          member_id?: string
+          kind?: string
+          number?: string | null
+          issued_at?: string | null
+          expires_at?: string
+          file_path?: string | null
+          file_name?: string | null
+          file_type?: string | null
           created_at?: string
           updated_at?: string
           updated_by?: string | null
@@ -663,6 +726,9 @@ export type Database = {
           email: string | null
           cr_number: string | null
           cr_expires_at: string | null
+          cr_file_path: string | null
+          cr_file_name: string | null
+          cr_file_type: string | null
           membership_expires_at: string | null
           photo_path: string | null
           auth_user_id: string | null
@@ -675,6 +741,8 @@ export type Database = {
           membership_status: string | null
           cr_status: string | null
           firearm_count: number | null
+          guide_count: number | null
+          guide_next_expires_at: string | null
         }
         Relationships: []
       }

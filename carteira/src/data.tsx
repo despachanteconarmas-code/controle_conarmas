@@ -3,7 +3,7 @@ import type { Session } from "@supabase/supabase-js";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "./supabase";
 import { disablePush } from "./push";
-import type { CardSettings, Member, MemberFirearm, MembershipRenewal, TrafficGuide } from "@/lib/members";
+import type { CardSettings, Member, MemberDocument, MemberFirearm, MembershipRenewal, TrafficGuide } from "@/lib/members";
 
 export interface OptionLabel {
   category: string;
@@ -16,6 +16,8 @@ export interface CarteiraData {
   firearms: MemberFirearm[];
   /** GTs do filiado, uma por endereço do acervo. Pode faltar no cache antigo. */
   guides?: TrafficGuide[];
+  /** Documentos de caça (IBAMA). Pode faltar no cache antigo. */
+  documents?: MemberDocument[];
   renewals: MembershipRenewal[];
   settings: CardSettings | null;
   options: OptionLabel[];
@@ -131,20 +133,22 @@ async function fetchCarteira(userId: string): Promise<CarteiraData | null> {
   if (error) throw error;
   if (!member) return null;
 
-  const [firearms, guides, renewals, settings, options] = await Promise.all([
+  const [firearms, guides, documents, renewals, settings, options] = await Promise.all([
     supabase.from("member_firearms").select("*").eq("member_id", member.id).order("position").order("created_at"),
     supabase.from("traffic_guides").select("*").eq("member_id", member.id).order("expires_at"),
+    supabase.from("member_documents").select("*").eq("member_id", member.id).order("expires_at"),
     supabase.from("membership_renewals").select("*").eq("member_id", member.id).order("created_at", { ascending: false }),
     supabase.from("card_settings").select("*").eq("id", 1).maybeSingle(),
     supabase.from("option_lists").select("category, value, label").in("category", ["firearm_type", "brand", "caliber"]),
   ]);
-  for (const r of [firearms, guides, renewals, settings, options]) if (r.error) throw r.error;
+  for (const r of [firearms, guides, documents, renewals, settings, options]) if (r.error) throw r.error;
 
   const previous = readCache(userId)?.data ?? null;
   return {
     member: member as Member,
     firearms: (firearms.data ?? []) as MemberFirearm[],
     guides: (guides.data ?? []) as TrafficGuide[],
+    documents: (documents.data ?? []) as MemberDocument[],
     renewals: (renewals.data ?? []) as MembershipRenewal[],
     settings: (settings.data ?? null) as CardSettings | null,
     options: (options.data ?? []) as OptionLabel[],

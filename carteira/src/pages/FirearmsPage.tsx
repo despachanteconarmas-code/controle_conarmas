@@ -15,8 +15,10 @@ import {
 import { FirearmDialog } from "@/components/members/FirearmDialog";
 import { GuideDialog } from "@/components/members/GuideDialog";
 import { GuideList } from "@/components/members/GuideList";
-import { removeGuideFiles } from "@/lib/guideFiles";
+import { removeMemberFiles } from "@/lib/memberFiles";
 import { StatusBadge } from "@/components/members/StatusBadge";
+import { ViewFileButton } from "@/components/members/DocumentFileField";
+import { CrDocument, HuntingDocuments } from "@/components/members/MemberDocuments";
 import { useToast } from "@/hooks/use-toast";
 import { MemberFirearm, restrictionLabels, Restriction, TrafficGuide } from "@/lib/members";
 import { supabase } from "../supabase";
@@ -58,8 +60,11 @@ export default function FirearmsPage({ data, refresh }: { data: CarteiraData; re
       const { error } = await supabase.from(table).delete().eq("id", c.item.id);
       if (error) throw error;
       // Excluir a arma leva as GTs dela junto (cascade); os arquivos saem aqui
-      const files = c.kind === "guide" ? [c.item.file_path] : guides.filter((g) => g.firearm_id === c.item.id).map((g) => g.file_path);
-      await removeGuideFiles(supabase, files);
+      const files =
+        c.kind === "guide"
+          ? [c.item.file_path]
+          : [c.item.craf_file_path, ...guides.filter((g) => g.firearm_id === c.item.id).map((g) => g.file_path)];
+      await removeMemberFiles(supabase, files);
     },
     onSuccess: (_, c) => {
       toast({ title: c.kind === "firearm" ? "Arma excluída" : "GT excluída" });
@@ -71,7 +76,15 @@ export default function FirearmsPage({ data, refresh }: { data: CarteiraData; re
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-muted-foreground">Mantenha CRAF e GTs em dia. A Conarmas vê o que você atualizar aqui.</p>
+      <p className="text-sm text-muted-foreground">
+        Mantenha CR, CRAF e GTs em dia e anexe os documentos: se esquecer os papéis, eles estão aqui. A Conarmas vê o
+        que você atualizar.
+      </p>
+
+      <div className="space-y-2">
+        <h2 className="text-base font-semibold">CR</h2>
+        <CrDocument member={member} client={supabase} onSaved={refresh} />
+      </div>
 
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-base font-semibold">Armas</h2>
@@ -104,6 +117,11 @@ export default function FirearmsPage({ data, refresh }: { data: CarteiraData; re
                 )}
                 <StatusBadge expiresAt={f.sigma_expires_at} label="CRAF" />
               </div>
+              {f.craf_file_path && (
+                <div className="mt-2">
+                  <ViewFileButton path={f.craf_file_path} label="Ver CRAF" client={supabase} />
+                </div>
+              )}
             </div>
             <div className="flex shrink-0">
               <Button variant="ghost" size="icon" onClick={() => setFirearmDialog({ open: true, item: f })} aria-label={`Editar ${name(f)}`}>
@@ -148,6 +166,10 @@ export default function FirearmsPage({ data, refresh }: { data: CarteiraData; re
           />
         </div>
       )}
+
+      <div className="rounded-xl border bg-card p-4">
+        <HuntingDocuments memberId={member.id} documents={data.documents ?? []} client={supabase} onSaved={refresh} />
+      </div>
 
       <FirearmDialog
         memberId={member.id}

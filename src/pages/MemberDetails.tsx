@@ -9,7 +9,9 @@ import { RenewDialog } from "@/components/members/RenewDialog";
 import { FirearmDialog } from "@/components/members/FirearmDialog";
 import { GuideDialog } from "@/components/members/GuideDialog";
 import { GuideList } from "@/components/members/GuideList";
-import { removeGuideFiles } from "@/lib/guideFiles";
+import { removeMemberFiles } from "@/lib/memberFiles";
+import { ViewFileButton } from "@/components/members/DocumentFileField";
+import { CrDocument, HuntingDocuments } from "@/components/members/MemberDocuments";
 import { MemberPhoto } from "@/components/members/MemberPhoto";
 import { CardPdfButton } from "@/components/members/CardPdfButton";
 import { Button } from "@/components/ui/button";
@@ -32,6 +34,7 @@ import { formatCPF, formatPhone, formatDateTime } from "@/lib/formatters";
 import {
   formatDateBR,
   Member,
+  MemberDocument,
   MemberFirearm,
   MembershipRenewal,
   MEMBER_APP_URL,
@@ -136,6 +139,21 @@ export default function MemberDetails() {
     },
   });
 
+  // Documentos de caça (IBAMA)
+  const { data: documents = [] } = useQuery({
+    queryKey: ["member-documents", id],
+    enabled: !!member,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("member_documents")
+        .select("*")
+        .eq("member_id", id!)
+        .order("expires_at");
+      if (error) throw error;
+      return (data ?? []) as MemberDocument[];
+    },
+  });
+
   // Aparelhos com os avisos de vencimento ativados no app
   const { data: pushDevices = 0 } = useQuery({
     queryKey: ["member-push", id],
@@ -168,6 +186,7 @@ export default function MemberDetails() {
     queryClient.invalidateQueries({ queryKey: ["member", id] });
     queryClient.invalidateQueries({ queryKey: ["member-firearms", id] });
     queryClient.invalidateQueries({ queryKey: ["member-guides", id] });
+    queryClient.invalidateQueries({ queryKey: ["member-documents", id] });
     queryClient.invalidateQueries({ queryKey: ["member-renewals", id] });
     queryClient.invalidateQueries({ queryKey: ["members"] });
     queryClient.invalidateQueries({ queryKey: ["member-expirations"] });
@@ -179,16 +198,24 @@ export default function MemberDetails() {
         const { error } = await supabase.from("members").delete().eq("id", id!);
         if (error) throw error;
         if (member?.photo_path) await supabase.storage.from("member-photos").remove([member.photo_path]);
-        await removeGuideFiles(supabase, guides.map((g) => g.file_path));
+        await removeMemberFiles(supabase, [
+          member?.cr_file_path,
+          ...firearms.map((f) => f.craf_file_path),
+          ...guides.map((g) => g.file_path),
+          ...documents.map((d) => d.file_path),
+        ]);
       } else if (c.kind === "firearm") {
         const { error } = await supabase.from("member_firearms").delete().eq("id", c.item.id);
         if (error) throw error;
-        // As GTs saem junto (cascade); os arquivos delas, aqui
-        await removeGuideFiles(supabase, guides.filter((g) => g.firearm_id === c.item.id).map((g) => g.file_path));
+        // As GTs saem junto (cascade); os arquivos delas e o do CRAF, aqui
+        await removeMemberFiles(supabase, [
+          c.item.craf_file_path,
+          ...guides.filter((g) => g.firearm_id === c.item.id).map((g) => g.file_path),
+        ]);
       } else if (c.kind === "guide") {
         const { error } = await supabase.from("traffic_guides").delete().eq("id", c.item.id);
         if (error) throw error;
-        await removeGuideFiles(supabase, [c.item.file_path]);
+        await removeMemberFiles(supabase, [c.item.file_path]);
       } else if (c.kind === "qr") {
         const { error } = await supabase.rpc("regenerate_verify_token", { p_member_id: id! });
         if (error) throw error;
@@ -271,7 +298,7 @@ export default function MemberDetails() {
   const confirmTexts: Record<Confirm["kind"], { title: string; body: string; action: string }> = {
     member: {
       title: "Excluir filiado?",
-      body: `${member.full_name} será removido junto com armas, GTs, renovações e foto. Esta ação não pode ser desfeita.`,
+      body: `${member.full_name} será removido junto com armas, GTs, documentos, renovações e foto. Esta ação não pode ser desfeita.`,
       action: "Excluir",
     },
     firearm: {
@@ -388,8 +415,9 @@ export default function MemberDetails() {
                             </Badge>
                           )}
                         </div>
-                        <div className="mt-2">
+                        <div className="mt-2 flex flex-wrap items-center gap-2">
                           <StatusBadge expiresAt={f.sigma_expires_at} label="CRAF" />
+                          {f.craf_file_path && <ViewFileButton path={f.craf_file_path} label="Ver CRAF" client={supabase} />}
                         </div>
                       </div>
                       <div className="flex gap-1 self-end sm:self-start">
@@ -420,6 +448,17 @@ export default function MemberDetails() {
                     </div>
                   </div>
                 ))}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Documentos</CardTitle>
+                <CardDescription>CR do Exército e documentos de caça (IBAMA), com os arquivos</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-5">
+                <CrDocument member={member} client={supabase} />
+                <HuntingDocuments memberId={member.id} documents={documents} client={supabase} />
               </CardContent>
             </Card>
 

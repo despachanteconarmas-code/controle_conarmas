@@ -10,6 +10,7 @@ export type MemberExpiration = Views["member_expirations"]["Row"];
 export type MembershipRenewal = Tables["membership_renewals"]["Row"];
 export type MemberFirearm = Tables["member_firearms"]["Row"];
 export type TrafficGuide = Tables["traffic_guides"]["Row"];
+export type MemberDocument = Tables["member_documents"]["Row"];
 export type CardSettings = Tables["card_settings"]["Row"];
 
 export type ExpiryStatus = "ATIVA" | "VENCENDO" | "VENCIDA" | "SEM_DATA";
@@ -152,4 +153,18 @@ export const expirationKindLabels: Record<string, string> = {
   CR: "CR",
   CRAF: "CRAF",
   GT: "GT",
+  CR_IBAMA: "CR do IBAMA",
+  CAF: "CAF",
+};
+
+// ---------------------------------------------------------------------
+// Documentos de caça (IBAMA). Validade padrão a partir da emissão, igual
+// ao trigger default_document_expiry() no banco.
+// ---------------------------------------------------------------------
+
+export type HuntingDocKind = "CR_IBAMA" | "CAF";
+
+export const huntingDocKinds: Record<HuntingDocKind, { label: string; full: string; months: number }> = {
+  CR_IBAMA: { label: "CR do IBAMA", full: "Certificado de Regularidade (CTF/IBAMA)", months: 3 },
+  CAF: { label: "CAF", full: "CAF (IBAMA)", months: 6 },
 };

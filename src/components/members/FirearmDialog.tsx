@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase as panelClient } from "@/integrations/supabase/client";
-import type { DbClient } from "@/lib/guideFiles";
+import { applyFileDraft, DbClient, emptyFileDraft, FileDraft, finishFileDraft, removeMemberFiles } from "@/lib/memberFiles";
+import { DocumentFileField } from "@/components/members/DocumentFileField";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DateInput } from "@/components/ui/date-input";
@@ -54,9 +55,11 @@ export function FirearmDialog({ memberId, open, onOpenChange, firearm, nextPosit
   const queryClient = useQueryClient();
   const [form, setForm] = useState(empty);
   const set = (key: keyof typeof empty) => (value: string) => setForm((f) => ({ ...f, [key]: value }));
+  const [fileDraft, setFileDraft] = useState<FileDraft>(emptyFileDraft);
 
   useEffect(() => {
     if (!open) return;
+    setFileDraft(emptyFileDraft);
     setForm(
       firearm
         ? {
@@ -85,15 +88,17 @@ export function FirearmDialog({ memberId, open, onOpenChange, firearm, nextPosit
         restriction: form.restriction || null,
         sigma_expires_at: form.sigma_expires_at || null,
       };
-      if (firearm) {
-        const { error } = await supabase.from("member_firearms").update(payload).eq("id", firearm.id);
-        if (error) throw error;
-      } else {
-        const { error } = await supabase
-          .from("member_firearms")
-          .insert([{ ...payload, member_id: memberId, position: nextPosition }]);
-        if (error) throw error;
+      const { columns, uploadedPath } = await applyFileDraft(supabase, memberId, "craf", "craf_", fileDraft);
+      const { error } = firearm
+        ? await supabase.from("member_firearms").update({ ...payload, ...columns }).eq("id", firearm.id)
+        : await supabase
+            .from("member_firearms")
+            .insert([{ ...payload, ...columns, member_id: memberId, position: nextPosition }]);
+      if (error) {
+        await removeMemberFiles(supabase, [uploadedPath]);
+        throw error;
       }
+      await finishFileDraft(supabase, firearm?.craf_file_path, fileDraft);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["member-firearms", memberId] });
@@ -193,6 +198,19 @@ export function FirearmDialog({ memberId, open, onOpenChange, firearm, nextPosit
               <DateInput id="fa-exp" value={form.sigma_expires_at} onChange={set("sigma_expires_at")} />
             </div>
           </div>
+
+          <DocumentFileField
+            label="Arquivo do CRAF"
+            prompt="Enviar PDF ou foto do CRAF"
+            saved={
+              firearm?.craf_file_path
+                ? { path: firearm.craf_file_path, name: firearm.craf_file_name, type: firearm.craf_file_type }
+                : null
+            }
+            draft={fileDraft}
+            onChange={setFileDraft}
+            client={supabase}
+          />
         </div>
 
         <DialogFooter>
@@ -200,7 +218,7 @@ export function FirearmDialog({ memberId, open, onOpenChange, firearm, nextPosit
             Cancelar
           </Button>
           <Button onClick={() => save.mutate()} disabled={!canSave || save.isPending}>
-            {save.isPending ? "Salvando..." : "Salvar"}
+            {save.isPending ? (fileDraft.newFile ? "Enviando..." : "Salvando...") : "Salvar"}
           </Button>
         </DialogFooter>
       </DialogContent>

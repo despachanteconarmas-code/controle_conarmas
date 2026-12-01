@@ -30,7 +30,7 @@ const queryClient = new QueryClient({
 const titles: Record<string, string> = {
   "/": "Carteira",
   "/livro": "Modo Livro",
-  "/armas": "Armas e GTs",
+  "/armas": "Armas e documentos",
   "/filiacao": "Filiação",
   "/perfil": "Perfil",
 };

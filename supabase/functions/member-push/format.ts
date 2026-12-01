@@ -1,7 +1,7 @@
 // Texto da notificação de vencimento (puro, testável sem Deno)
 
 export interface ReminderItem {
-  kind: "FILIACAO" | "CR" | "CRAF" | "GT" | string;
+  kind: "FILIACAO" | "CR" | "CRAF" | "GT" | "CR_IBAMA" | "CAF" | string;
   description: string;
   expires_at: string;
   days_left: number;
@@ -27,6 +27,10 @@ function what(item: ReminderItem): string {
       return desc ? `CRAF (${desc})` : "CRAF";
     case "GT":
       return desc ? `Guia de Tráfego (${desc})` : "Guia de Tráfego";
+    case "CR_IBAMA":
+    case "CAF":
+      // A descrição já vem pronta da view: "CR do IBAMA nº 123", "CAF"
+      return desc || (item.kind === "CAF" ? "CAF" : "CR do IBAMA");
     default:
       return desc || item.kind;
   }
@@ -54,14 +58,14 @@ export function reminderPayload(items: ReminderItem[]): PushPayload {
     sorted.length === 1
       ? `Vencimento em ${br(soonest.expires_at)}. Toque para ver sua carteira.`
       : sorted.map((i) => `${what(i)}: ${when(i)}`).join("\n");
-  // Filiação abre a tela da filiação; o resto, a carteirinha
-  const url = sorted.every((i) => i.kind === "FILIACAO") ? "/filiacao" : "/";
+  // Filiação abre a tela da filiação; documentos (CR, CRAF, GT, IBAMA), a aba Armas
+  const url = sorted.every((i) => i.kind === "FILIACAO") ? "/filiacao" : sorted.some((i) => i.kind === "FILIACAO") ? "/" : "/armas";
   return { title, body, url, tag: "vencimentos" };
 }
 
 export const testPayload = (): PushPayload => ({
   title: "Avisos ativados",
-  body: "Você vai receber aqui os lembretes de vencimento da filiação, CR, CRAF e GT.",
+  body: "Você vai receber aqui os lembretes de vencimento da filiação, CR, CRAF, GT e documentos de caça.",
   url: "/",
   tag: "teste",
 });

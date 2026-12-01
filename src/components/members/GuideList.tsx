@@ -3,7 +3,7 @@ import { StatusBadge } from "@/components/members/StatusBadge";
 import { useToast } from "@/hooks/use-toast";
 import { supabase as panelClient } from "@/integrations/supabase/client";
 import { formatDateBR, TrafficGuide } from "@/lib/members";
-import { DbClient, openGuideFile } from "@/lib/guideFiles";
+import { DbClient, openMemberFile } from "@/lib/memberFiles";
 import { Copy, MapPin, Paperclip, Pencil, Trash2 } from "lucide-react";
 
 interface GuideListProps {
@@ -22,7 +22,7 @@ export function GuideList({ guides, onEdit, onDuplicate, onDelete, emptyText = "
   if (guides.length === 0) return <p className="text-sm text-muted-foreground">{emptyText}</p>;
 
   const view = (path: string) =>
-    openGuideFile(client ?? panelClient, path).catch(() =>
+    openMemberFile(client ?? panelClient, path).catch(() =>
       toast({ title: "Não foi possível abrir o arquivo", variant: "destructive" }),
     );
 

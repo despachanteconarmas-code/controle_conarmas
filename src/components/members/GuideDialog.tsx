@@ -16,19 +16,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
-import { cn } from "@/lib/utils";
 import { addMonthsISO, GUIDE_VALIDITY_MONTHS, TrafficGuide } from "@/lib/members";
-import {
-  DbClient,
-  formatFileSize,
-  GUIDE_FILE_ACCEPT,
-  GUIDE_FILE_MAX_MB,
-  openGuideFile,
-  removeGuideFiles,
-  uploadGuideFile,
-  validateGuideFile,
-} from "@/lib/guideFiles";
-import { Copy, Eye, FileText, Image as ImageIcon, Upload, X } from "lucide-react";
+import { applyFileDraft, DbClient, emptyFileDraft, FileDraft, finishFileDraft, removeMemberFiles } from "@/lib/memberFiles";
+import { DocumentFileField } from "@/components/members/DocumentFileField";
+import { Copy } from "lucide-react";
 
 export interface GuideFirearmOption {
   id: string;
@@ -54,9 +45,6 @@ interface GuideDialogProps {
   onSaved?: () => void;
 }
 
-const isImage = (type?: string | null, name?: string | null) =>
-  (type ?? "").startsWith("image/") || /\.(jpe?g|png|webp|heic|heif)$/i.test(name ?? "");
-
 /**
  * GT de uma arma, para um endereço. Arma com dois endereços tem duas GTs;
  * "Duplicar" copia tudo e deixa o endereço pronto para trocar.
@@ -76,7 +64,6 @@ export function GuideDialog({
   const supabase = client ?? panelClient;
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const fileInput = useRef<HTMLInputElement>(null);
   const addressRef = useRef<HTMLTextAreaElement>(null);
   const [firearm, setFirearm] = useState("");
   const [address, setAddress] = useState("");
@@ -86,9 +73,7 @@ export function GuideDialog({
   // Enquanto a validade não for mexida à mão, ela acompanha a emissão
   const [expiryTouched, setExpiryTouched] = useState(false);
   // Arquivo: novo escolhido agora, ou remoção do que já estava salvo
-  const [newFile, setNewFile] = useState<File | null>(null);
-  const [dropExisting, setDropExisting] = useState(false);
-  const [dragActive, setDragActive] = useState(false);
+  const [fileDraft, setFileDraft] = useState<FileDraft>(emptyFileDraft);
 
   useEffect(() => {
     if (!open) return;
@@ -99,9 +84,7 @@ export function GuideDialog({
     setIssuedAt(base?.issued_at ?? "");
     setExpiresAt(base?.expires_at ?? "");
     setExpiryTouched(!!base);
-    setNewFile(null);
-    setDropExisting(false);
-    setDragActive(false);
+    setFileDraft(emptyFileDraft);
     // Duplicar: o endereço já vem selecionado, é só digitar o novo
     if (copyFrom) {
       setTimeout(() => {
@@ -118,40 +101,27 @@ export function GuideDialog({
     if (!expiryTouched && value) setExpiresAt(addMonthsISO(value, GUIDE_VALIDITY_MONTHS));
   };
 
-  const pickFile = (file: File | undefined) => {
-    if (!file) return;
-    const problem = validateGuideFile(file);
-    if (problem) {
-      toast({ title: "Arquivo inválido", description: problem, variant: "destructive" });
-      return;
-    }
-    setNewFile(file);
-  };
-
   const save = useMutation({
     mutationFn: async () => {
-      const oldPath = guide?.file_path ?? null;
-      let uploaded: Awaited<ReturnType<typeof uploadGuideFile>> | null = null;
-      if (newFile) uploaded = await uploadGuideFile(supabase, memberId, newFile);
-
+      const { columns, uploadedPath } = await applyFileDraft(supabase, memberId, "gt", "", fileDraft);
       const payload = {
         firearm_id: firearm,
         address: address.trim(),
         guide_number: number.trim() || null,
         issued_at: issuedAt || null,
         expires_at: expiresAt,
-        ...(uploaded ?? (dropExisting ? { file_path: null, file_name: null, file_type: null } : {})),
+        ...columns,
       };
       const { error } = guide
         ? await supabase.from("traffic_guides").update(payload).eq("id", guide.id)
         : await supabase.from("traffic_guides").insert([{ ...payload, member_id: memberId }]);
       if (error) {
         // Não deixa arquivo solto no bucket se a GT não foi salva
-        if (uploaded) await removeGuideFiles(supabase, [uploaded.file_path]);
+        await removeMemberFiles(supabase, [uploadedPath]);
         throw error;
       }
       // Trocou ou removeu: apaga o arquivo antigo
-      if (oldPath && (uploaded || dropExisting)) await removeGuideFiles(supabase, [oldPath]);
+      await finishFileDraft(supabase, guide?.file_path, fileDraft);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["member-guides", memberId] });
@@ -178,15 +148,6 @@ export function GuideDialog({
   const description = copyFrom
     ? "Os dados da GT foram copiados. Troque o endereço e ajuste o que for diferente."
     : "Uma GT para cada endereço. Arma com dois endereços tem duas GTs.";
-
-  // O que mostrar no campo de arquivo
-  const savedFile = guide?.file_path && !dropExisting ? guide : null;
-  const shown = newFile
-    ? { name: newFile.name, type: newFile.type, detail: formatFileSize(newFile.size) }
-    : savedFile
-      ? { name: savedFile.file_name || "Arquivo da GT", type: savedFile.file_type, detail: "Arquivo salvo" }
-      : null;
-  const FileIcon = shown && isImage(shown.type, shown.name) ? ImageIcon : FileText;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -257,89 +218,15 @@ export function GuideDialog({
           </p>
 
           <div className="space-y-2">
-            <Label>Arquivo da guia</Label>
-            <input
-              ref={fileInput}
-              type="file"
-              accept={GUIDE_FILE_ACCEPT}
-              className="hidden"
-              onChange={(e) => {
-                pickFile(e.target.files?.[0]);
-                e.target.value = "";
-              }}
+            <DocumentFileField
+              label="Arquivo da guia"
+              prompt="Enviar PDF ou foto da guia"
+              saved={guide?.file_path ? { path: guide.file_path, name: guide.file_name, type: guide.file_type } : null}
+              draft={fileDraft}
+              onChange={setFileDraft}
+              client={supabase}
             />
-            {shown ? (
-              <div className="flex items-center gap-3 rounded-lg border bg-muted/30 p-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
-                  <FileIcon className="h-5 w-5" aria-hidden />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{shown.name}</p>
-                  <p className="text-xs text-muted-foreground">{shown.detail}</p>
-                </div>
-                {savedFile && !newFile && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8"
-                    title="Ver arquivo"
-                    aria-label="Ver arquivo"
-                    onClick={() =>
-                      openGuideFile(supabase, savedFile.file_path!).catch(() =>
-                        toast({ title: "Não foi possível abrir o arquivo", variant: "destructive" }),
-                      )
-                    }
-                  >
-                    <Eye className="h-4 w-4" />
-                  </Button>
-                )}
-                <Button type="button" variant="outline" size="sm" onClick={() => fileInput.current?.click()}>
-                  Trocar
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="h-8 w-8"
-                  title="Remover arquivo"
-                  aria-label="Remover arquivo"
-                  onClick={() => {
-                    if (newFile) setNewFile(null);
-                    else setDropExisting(true);
-                  }}
-                >
-                  <X className="h-4 w-4" />
-                </Button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => fileInput.current?.click()}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setDragActive(true);
-                }}
-                onDragLeave={() => setDragActive(false)}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  setDragActive(false);
-                  pickFile(e.dataTransfer.files?.[0]);
-                }}
-                className={cn(
-                  "flex w-full flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed px-4 py-5 text-center transition-colors",
-                  "hover:border-primary/60 hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  dragActive ? "border-primary bg-primary/5" : "border-muted-foreground/25",
-                )}
-              >
-                <Upload className="mb-1 h-6 w-6 text-muted-foreground" aria-hidden />
-                <span className="text-sm font-medium">Enviar PDF ou foto da guia</span>
-                <span className="text-xs text-muted-foreground">
-                  Opcional · PDF, JPG, PNG ou HEIC · até {GUIDE_FILE_MAX_MB} MB
-                </span>
-              </button>
-            )}
-            {copyFrom?.file_path && !newFile && (
+            {copyFrom?.file_path && !fileDraft.newFile && (
               <p className="text-xs text-muted-foreground">O arquivo não é copiado: anexe o da GT deste endereço.</p>
             )}
           </div>
@@ -354,7 +241,7 @@ export function GuideDialog({
             disabled={!firearm || !address.trim() || !expiresAt || save.isPending}
             title={firearmLabel ? `GT da ${firearmLabel}` : undefined}
           >
-            {save.isPending ? (newFile ? "Enviando..." : "Salvando...") : "Salvar"}
+            {save.isPending ? (fileDraft.newFile ? "Enviando..." : "Salvando...") : "Salvar"}
           </Button>
         </DialogFooter>
       </DialogContent>

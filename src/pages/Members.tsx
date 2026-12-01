@@ -49,7 +49,7 @@ export default function Members() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("member_overview")
-        .select("id, member_number, full_name, cpf, membership_expires_at, cr_expires_at, firearm_count, auth_user_id")
+        .select("id, member_number, full_name, cpf, membership_expires_at, cr_expires_at, firearm_count, guide_count, guide_next_expires_at, auth_user_id")
         .order("full_name")
         .limit(5000);
       if (error) throw error;
@@ -163,6 +163,7 @@ export default function Members() {
                     <TableHead className="hidden md:table-cell">CPF</TableHead>
                     <TableHead>Filiação</TableHead>
                     <TableHead className="hidden lg:table-cell">CR</TableHead>
+                    <TableHead className="hidden lg:table-cell" title="Situação da GT que vence primeiro">GT</TableHead>
                     <TableHead className="hidden lg:table-cell text-center">Armas</TableHead>
                     <TableHead className="hidden sm:table-cell text-center">App</TableHead>
                   </TableRow>
@@ -193,6 +194,20 @@ export default function Members() {
                       </TableCell>
                       <TableCell className="hidden lg:table-cell">
                         <StatusBadge expiresAt={m.cr_expires_at} />
+                      </TableCell>
+                      <TableCell className="hidden lg:table-cell">
+                        {m.guide_count ? (
+                          <span className="inline-flex items-center gap-1.5">
+                            <StatusBadge expiresAt={m.guide_next_expires_at} />
+                            {m.guide_count > 1 && (
+                              <span className="text-xs tabular-nums text-muted-foreground" title={`${m.guide_count} GTs cadastradas`}>
+                                {m.guide_count} GTs
+                              </span>
+                            )}
+                          </span>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">—</span>
+                        )}
                       </TableCell>
                       <TableCell className="hidden lg:table-cell text-center tabular-nums">{m.firearm_count}</TableCell>
                       <TableCell className="hidden sm:table-cell text-center">

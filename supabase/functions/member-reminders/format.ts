@@ -1,7 +1,7 @@
 // Texto do aviso de vencimento (puro, testável sem Deno)
 
 export interface ReminderItem {
-  kind: "FILIACAO" | "CR" | "CRAF" | "GT" | string;
+  kind: "FILIACAO" | "CR" | "CRAF" | "GT" | "CR_IBAMA" | "CAF" | string;
   description: string;
   expires_at: string;
   days_left: number;
@@ -22,6 +22,10 @@ function what(item: ReminderItem): string {
       return desc ? `CRAF (${desc})` : "CRAF";
     case "GT":
       return desc ? `Guia de Tráfego (${desc})` : "Guia de Tráfego";
+    case "CR_IBAMA":
+    case "CAF":
+      // A descrição já vem pronta da view: "CR do IBAMA nº 123", "CAF"
+      return desc || (item.kind === "CAF" ? "CAF" : "CR do IBAMA");
     default:
       return desc || item.kind;
   }

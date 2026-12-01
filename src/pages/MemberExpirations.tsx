@@ -23,9 +23,9 @@ import {
 import { CalendarCheck, MessageCircle } from "lucide-react";
 
 type Window = "30" | "VENCIDOS" | "90";
-type Kind = "TODOS" | "FILIACAO" | "CR" | "CRAF" | "GT";
+type Kind = "TODOS" | "FILIACAO" | "CR" | "CRAF" | "GT" | "CR_IBAMA" | "CAF";
 
-const kinds: Kind[] = ["TODOS", "FILIACAO", "CR", "CRAF", "GT"];
+const kinds: Kind[] = ["TODOS", "FILIACAO", "CR", "CRAF", "GT", "CR_IBAMA", "CAF"];
 
 export default function MemberExpirations() {
   const { user, loading: authLoading } = useAuth();
@@ -62,7 +62,7 @@ export default function MemberExpirations() {
   });
 
   const counts = useMemo(() => {
-    const c: Record<Kind, number> = { TODOS: rows.length, FILIACAO: 0, CR: 0, CRAF: 0, GT: 0 };
+    const c: Record<Kind, number> = { TODOS: rows.length, FILIACAO: 0, CR: 0, CRAF: 0, GT: 0, CR_IBAMA: 0, CAF: 0 };
     for (const r of rows) if (r.kind) c[r.kind as Kind]++;
     return c;
   }, [rows]);
@@ -71,7 +71,12 @@ export default function MemberExpirations() {
 
   const message = (r: MemberExpiration) => {
     const first = (r.full_name ?? "").split(" ")[0];
-    const what = r.kind === "FILIACAO" ? "sua filiação ao Clube de Tiro Conarmas" : `seu ${expirationKindLabels[r.kind ?? ""]} (${r.description})`;
+    const what =
+      r.kind === "FILIACAO"
+        ? "sua filiação ao Clube de Tiro Conarmas"
+        : r.kind === "CR_IBAMA" || r.kind === "CAF"
+          ? `seu ${r.description}` // já vem "CR do IBAMA nº 123"
+          : `seu ${expirationKindLabels[r.kind ?? ""]} (${r.description})`;
     const when = (r.expires_at ?? "") < today ? `venceu em ${formatDateBR(r.expires_at)}` : `vence em ${formatDateBR(r.expires_at)}`;
     return `Olá, ${first}! Passando para lembrar que ${what} ${when}.`;
   };
